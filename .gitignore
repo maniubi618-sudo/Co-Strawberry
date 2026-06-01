@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+build/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vite-dev.log
+.vite-dev.err
+
+# Chrome profiles
+.chrome-profile-*
+
+# Screenshots
+.screenshots/
+
+# Test
+coverage/
+.nyc_output/
+
+# Misc
+*.pid
