@@ -123,6 +123,14 @@ function mergePatchesById<T extends { id: string }>(current: T[], patch?: Array<
   });
 }
 
+function compactSnapshotFields<T extends { snapshotDataUrl?: string; snapshotUrl?: string }>(items: T[]) {
+  return items.map(({ snapshotDataUrl, ...item }) => ({
+    ...item,
+    hasSnapshotDataUrl: Boolean(snapshotDataUrl),
+    hasSnapshotUrl: Boolean(item.snapshotUrl)
+  }));
+}
+
 function parseResolvedAlarms(payload: unknown): Record<string, boolean> {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
   const value = (payload as { resolvedAlarms?: unknown }).resolvedAlarms;
@@ -368,7 +376,9 @@ export function buildAlarmsFromLiveState(
       threshold: '正常',
       occurredAt: event.occurredAt,
       handled: false,
-      position: [0, 2, 0] as [number, number, number]
+      position: [0, 2, 0] as [number, number, number],
+      snapshotDataUrl: event.snapshotDataUrl,
+      snapshotUrl: event.snapshotUrl
     });
   }
 
@@ -627,14 +637,14 @@ export const useAppStore = create<AppStore>((set) => ({
         console.log('[Store] 🌱 cropDiseases 已更新:',
           '新增', normalizedPayload.domainData.cropDiseases.length, '条',
           '合并后总数', nextDomainData.cropDiseases.length, '条',
-          nextDomainData.cropDiseases.slice(0, 3));
+          compactSnapshotFields(nextDomainData.cropDiseases.slice(0, 3)));
       }
       if (securityCooldownResult.events) {
         // eslint-disable-next-line no-console
         console.log('[Store] 🛡️ securityEvents 已更新:',
           '新增', securityCooldownResult.events.length, '条',
           '合并后总数', nextDomainData.securityEvents.length, '条',
-          nextDomainData.securityEvents.slice(0, 3));
+          compactSnapshotFields(nextDomainData.securityEvents.slice(0, 3)));
       }
 
       const nextSensors = mergePatchesById(state.liveSensors, normalizedPayload.sensors);

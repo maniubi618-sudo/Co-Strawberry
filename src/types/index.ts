@@ -176,6 +176,8 @@ export type Alarm = {
   occurredAt: string;
   handled: boolean;
   position: Vector3Tuple;
+  snapshotDataUrl?: string;
+  snapshotUrl?: string;
 };
 
 export type GreenhouseInfo = {
@@ -230,6 +232,8 @@ export type SecurityEvent = {
   coordinate?: [number, number];
   occurredAt: string;
   snapshotLabel?: string;
+  snapshotDataUrl?: string;
+  snapshotUrl?: string;
 };
 
 export type VideoStreamStatus = 'online' | 'offline' | 'recording';
@@ -256,6 +260,8 @@ export type CropDiseaseRecord = {
   confidence: number;
   detectedAt: string;
   advice: string;
+  snapshotDataUrl?: string;
+  snapshotUrl?: string;
 };
 
 export type WeatherForecastPoint = {

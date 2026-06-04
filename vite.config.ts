@@ -7,10 +7,10 @@ import react from '@vitejs/plugin-react';
 import { adaptAgriculturePayload } from './src/data/agricultureAdapter';
 import { adaptRealDevicePayload } from './src/data/realDeviceAdapter';
 import { adaptSmartParkPayload } from './src/data/smartParkAdapter';
-import { controlDevices as mockDevices, zones as mockZones } from './src/data/mockData';
+import { controlDevices as mockDevices, sensors as mockSensors, zones as mockZones } from './src/data/mockData';
 import type { DashboardRealtimePayload, DeviceAlertPayload } from './src/data/dashboardAdapter';
 import { buildAlarmsFromLiveState } from './src/store/useAppStore';
-import type { ControlDevice } from './src/types';
+import type { ControlDevice, SensorPoint } from './src/types';
 
 const realDeviceSource = process.env.REALTIME_SOURCE_URL ?? 'http://172.26.139.11/json';
 const realDeviceTimeoutMs = Number(process.env.REALTIME_SOURCE_TIMEOUT_MS ?? 2500);
@@ -120,6 +120,49 @@ function mergeRealtimePayloads(payloads: DashboardRealtimePayload[]): DashboardR
     },
     updatedAt: payload.updatedAt ?? merged.updatedAt
   }), {});
+}
+
+function isCompleteSensorPoint(sensor: Partial<SensorPoint> & Pick<SensorPoint, 'id'>): sensor is SensorPoint {
+  return typeof sensor.name === 'string'
+    && typeof sensor.type === 'string'
+    && typeof sensor.position !== 'undefined'
+    && typeof sensor.value === 'number';
+}
+
+function mergeSensorsForAlarmState(patches?: DashboardRealtimePayload['sensors']): SensorPoint[] {
+  if (!patches?.length) return mockSensors.map((sensor) => ({ ...sensor }));
+
+  const patchById = new Map(patches.map((sensor) => [sensor.id, sensor]));
+  const knownIds = new Set(mockSensors.map((sensor) => sensor.id));
+  const mergedSensors = mockSensors.map((sensor) => ({
+    ...sensor,
+    ...patchById.get(sensor.id)
+  }));
+  const newSensors = patches.filter((sensor): sensor is SensorPoint => !knownIds.has(sensor.id) && isCompleteSensorPoint(sensor));
+
+  return [...mergedSensors, ...newSensors];
+}
+
+function isCompleteControlDevice(device: Partial<ControlDevice> & Pick<ControlDevice, 'id'>): device is ControlDevice {
+  return typeof device.name === 'string'
+    && typeof device.type === 'string'
+    && typeof device.position !== 'undefined'
+    && typeof device.online === 'boolean'
+    && typeof device.enabled === 'boolean';
+}
+
+function mergeDevicesForAlarmState(patches?: DashboardRealtimePayload['devices']): ControlDevice[] {
+  if (!patches?.length) return mockDevices.map((device) => ({ ...device }));
+
+  const patchById = new Map(patches.map((device) => [device.id, device]));
+  const knownIds = new Set(mockDevices.map((device) => device.id));
+  const mergedDevices = mockDevices.map((device) => ({
+    ...device,
+    ...patchById.get(device.id)
+  }));
+  const newDevices = patches.filter((device): device is ControlDevice => !knownIds.has(device.id) && isCompleteControlDevice(device));
+
+  return [...mergedDevices, ...newDevices];
 }
 
 async function fetchJson(url: string, timeoutMs: number): Promise<unknown> {
@@ -862,10 +905,8 @@ export default defineConfig({
 
             // 计算 liveAlarms
             const now = new Date();
-            const alarmSensors = (mergedPayload.sensors && mergedPayload.sensors.length > 0)
-              ? mergedPayload.sensors : [];
-            const alarmDevices = (mergedPayload.devices && mergedPayload.devices.length > 0)
-              ? mergedPayload.devices : mockDevices.map((d) => ({ ...d }));
+            const alarmSensors = mergeSensorsForAlarmState(mergedPayload.sensors);
+            const alarmDevices = mergeDevicesForAlarmState(mergedPayload.devices);
             const alarmSecurityEvents = mergedPayload.domainData?.securityEvents ?? [];
             const alarmZones = mergedPayload.zones && (mergedPayload.zones as unknown[]).length > 0
               ? (mergedPayload.zones as import('./src/types').Zone[])

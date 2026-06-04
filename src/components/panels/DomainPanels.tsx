@@ -57,7 +57,11 @@ function countByUnit(item: Record<string, unknown>, labelPart: string, unit: str
   return match ? Number(match[1]) : 0;
 }
 
-function buildSecurityEventsFromAnalysisResults(results: Record<string, unknown>[], now: string): SecurityEvent[] {
+function buildSecurityEventsFromAnalysisResults(
+  results: Record<string, unknown>[],
+  now: string,
+  snapshotDataUrl?: string
+): SecurityEvent[] {
   const personCount = Math.max(0, ...results.map((item) => countByUnit(item, '人员', '人')));
   const vehicleCount = Math.max(0, ...results.map((item) => countByUnit(item, '车辆', '辆')));
   const safetyViolation = results.some((item) => isDetected(item, '未戴安全帽') || isDetected(item, '未穿反光衣'));
@@ -118,8 +122,31 @@ function buildSecurityEventsFromAnalysisResults(results: Record<string, unknown>
     location: '手机摄像头',
     coordinate: [50, 50],
     occurredAt: now,
+    snapshotDataUrl,
     ...event
   }));
+}
+
+function pushCropDetectionsToBridge(records: CropDiseaseRecord[], snapshotDataUrl: string) {
+  if (!records.length) return;
+
+  void fetch('/api/v1/bridge/detection', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      detections: records.map((record) => ({
+        disease_type: record.diseaseType,
+        crop: record.crop,
+        confidence: record.confidence,
+        severity: record.severity,
+        advice: record.advice,
+        source: '5174',
+        snapshotDataUrl
+      }))
+    })
+  }).catch(() => {
+    // bridge 不可用时不影响本地检测展示
+  });
 }
 
 export function DashboardDataOverview() {
@@ -394,9 +421,11 @@ function PhoneCameraWorkbench({ mode }: { mode: AnalysisMode }) {
               severity: (conf >= 0.9 ? '严重' : conf >= 0.7 ? '中等' : '轻微') as '严重' | '中等' | '轻微' | '无',
               confidence: conf,
               detectedAt: now,
-              advice: `自动检测到${name}（${Math.round(conf * 100)}%），建议复核。`
+              advice: `自动检测到${name}（${Math.round(conf * 100)}%），建议复核。`,
+              snapshotDataUrl: frameData
             };
           });
+          pushCropDetectionsToBridge(records, frameData);
           applyRealtime({ mergeMode: 'patch', domainData: { cropDiseases: records }, updatedAt: now });
           setDetectCount(c => c + 1);
           setStatusText(`已连接，检测到 ${records.length} 个病害（第${detectCount + 1}次）`);
@@ -413,7 +442,7 @@ function PhoneCameraWorkbench({ mode }: { mode: AnalysisMode }) {
         const resultItems = Array.isArray(res.results)
           ? res.results.filter((r: unknown): r is Record<string, unknown> => Boolean(r) && typeof r === 'object' && !Array.isArray(r))
           : [];
-        const securityEvents = buildSecurityEventsFromAnalysisResults(resultItems, now);
+        const securityEvents = buildSecurityEventsFromAnalysisResults(resultItems, now, frameData);
 
         applyRealtime({
           mergeMode: 'patch',

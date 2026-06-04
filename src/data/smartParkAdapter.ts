@@ -80,7 +80,9 @@ function looksLikeAlarmRecord(value: Record<string, unknown>): boolean {
     'class_name',
     'className',
     'snapshot_url',
-    'snapshotUrl'
+    'snapshotUrl',
+    'snapshot_data_url',
+    'snapshotDataUrl'
   ].some((key) => key in value);
 }
 
@@ -120,7 +122,9 @@ function securityAlarmText(alarm: Record<string, unknown>): string {
     'message',
     'description',
     'snapshot_url',
-    'snapshotUrl'
+    'snapshotUrl',
+    'snapshot_data_url',
+    'snapshotDataUrl'
   ).toLowerCase();
 }
 
@@ -235,6 +239,7 @@ function buildSecurityEventsFromAlarm(alarm: Record<string, unknown>, index = 0)
   const cameraName = alarmText(alarm, 'camera_name', 'cameraName') || `摄像头 ${cameraId ?? 0}`;
   const parkArea = alarmText(alarm, 'park_area', 'parkArea') || '智慧大棚';
   const snapshot = alarmText(alarm, 'snapshot_url', 'snapshotUrl');
+  const snapshotDataUrl = alarmText(alarm, 'snapshot_data_url', 'snapshotDataUrl');
   const alarmId = alarmNumber(alarm, 'alarm_id', 'alarmId') ?? `${alarmType ?? 'unknown'}-${Date.now()}`;
   const detail = securityAlarmText(alarm);
 
@@ -247,6 +252,8 @@ function buildSecurityEventsFromAlarm(alarm: Record<string, unknown>, index = 0)
     confidence: securityEventConfidence(type),
     coordinate: [28 + index * 12 + typeIndex * 3, 34 + index * 8 + typeIndex * 3],
     occurredAt: alarmText(alarm, 'alarm_time', 'alarmTime') || '视觉告警时间待同步',
+    snapshotUrl: snapshot || undefined,
+    snapshotDataUrl: snapshotDataUrl || undefined,
     snapshotLabel: snapshot
       ? `${securityEventLabel(type)}截图 ${snapshot.split('/').pop()}`
       : detail
@@ -395,6 +402,7 @@ function buildCropDiseases(recentAlarms: unknown, maxAgeMinutes: number, minAlar
 function buildCropDiseaseFromAlarm(alarm: Record<string, unknown>, index = 0): CropDiseaseRecord {
   const parkArea = alarmText(alarm, 'park_area', 'parkArea') || '智慧大棚';
   const snapshot = alarmText(alarm, 'snapshot_url', 'snapshotUrl');
+  const snapshotDataUrl = alarmText(alarm, 'snapshot_data_url', 'snapshotDataUrl');
   const diseaseName = snapshot ? parseDiseaseName(snapshot) : '作物病害';
   const confidence = snapshot ? parseDiseaseConfidence(snapshot) : 0.88;
   const severity = cropDiseaseConfidenceToSeverity(confidence);
@@ -407,7 +415,9 @@ function buildCropDiseaseFromAlarm(alarm: Record<string, unknown>, index = 0): C
     severity,
     confidence,
     detectedAt: alarmText(alarm, 'alarm_time', 'alarmTime') || '检测时间待同步',
-    advice: cropDiseaseAdvice(diseaseName)
+    advice: cropDiseaseAdvice(diseaseName),
+    snapshotUrl: snapshot || undefined,
+    snapshotDataUrl: snapshotDataUrl || undefined
   };
 }
 
