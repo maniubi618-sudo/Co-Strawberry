@@ -117,7 +117,7 @@ export function MetricStrip() {
     },
     {
       id: 'marketPrice',
-      label: '草莓行情',
+      label: '水稻行情',
       value: latestPrice?.price.toFixed(1) ?? '--',
       unit: '元/kg',
       trend: latestPrice?.trend ?? 'flat',

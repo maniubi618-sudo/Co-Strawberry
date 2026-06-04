@@ -1,7 +1,9 @@
 import type {
+  Alarm,
   ControlDevice,
   EnvironmentSnapshot,
   LiveDomainData,
+  SecurityEvent,
   SensorPoint,
   Zone
 } from '../types';
@@ -25,6 +27,9 @@ export type DashboardRealtimePayload = {
   updatedAt?: string;
   mergeMode?: 'replace' | 'patch';
   deviceAlert?: DeviceAlertPayload;
+  liveAlarms?: Alarm[];
+  resolvedAlarms?: Record<string, boolean>;
+  silencedAlarms?: Record<string, boolean>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -42,7 +47,10 @@ export function normalizeDashboardPayload(payload: unknown): DashboardRealtimePa
     domainData: isRecord(payload.domainData) ? (payload.domainData as Partial<LiveDomainData>) : undefined,
     updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : undefined,
     mergeMode: payload.mergeMode === 'patch' ? 'patch' : undefined,
-    deviceAlert: isRecord(payload.deviceAlert) ? (payload.deviceAlert as DeviceAlertPayload) : undefined
+    deviceAlert: isRecord(payload.deviceAlert) ? (payload.deviceAlert as DeviceAlertPayload) : undefined,
+    liveAlarms: Array.isArray(payload.liveAlarms) ? (payload.liveAlarms as Alarm[]) : undefined,
+    resolvedAlarms: isRecord(payload.resolvedAlarms) ? (payload.resolvedAlarms as Record<string, boolean>) : undefined,
+    silencedAlarms: isRecord(payload.silencedAlarms) ? (payload.silencedAlarms as Record<string, boolean>) : undefined
   };
 }
 
@@ -68,6 +76,21 @@ function mergeIncrementalById<T extends { id: string }>(current: T[], patch?: T[
   return [...patch, ...current.filter((item) => !patchIds.has(item.id))].slice(0, limit);
 }
 
+function securityEventGroupId(event: SecurityEvent): string {
+  const match = event.id.match(/^(smart-park-alarm-[^-]+)-/);
+  return match?.[1] ?? event.id;
+}
+
+function mergeSecurityEvents(current: SecurityEvent[], patch?: SecurityEvent[], limit = 8): SecurityEvent[] {
+  if (!patch) return current;
+  const patchIds = new Set(patch.map((item) => item.id));
+  const patchGroups = new Set(patch.map(securityEventGroupId));
+  return [
+    ...patch,
+    ...current.filter((item) => !patchIds.has(item.id) && !patchGroups.has(securityEventGroupId(item)))
+  ].slice(0, limit);
+}
+
 export function mergeDomainData(
   current: LiveDomainData,
   patch?: Partial<LiveDomainData>,
@@ -80,7 +103,7 @@ export function mergeDomainData(
       ...current,
       ...patch,
       water: patch.water ? { ...current.water, ...patch.water } : current.water,
-      securityEvents: mergeIncrementalById(current.securityEvents, patch.securityEvents),
+      securityEvents: mergeSecurityEvents(current.securityEvents, patch.securityEvents),
       videoStreams: mergeIncrementalById(current.videoStreams, patch.videoStreams),
       cropDiseases: mergeIncrementalById(current.cropDiseases, patch.cropDiseases),
       deviceSounds: mergeIncrementalById(current.deviceSounds, patch.deviceSounds),

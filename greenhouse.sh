@@ -1,5 +1,5 @@
 #!/bin/bash
-# 草莓大棚设备控制工具
+# 智慧大棚设备控制工具
 # 用法: ./greenhouse.sh [fan|light|dehumid|irrig] [on|off|status]
 
 API="http://localhost:5173/api/devices/switch"
@@ -60,7 +60,7 @@ case "${1:-}" in
     esac
     ;;
   *)
-    echo "🌱 草莓大棚设备控制"
+    echo "🌱 智慧大棚设备控制"
     echo "  用法: greenhouse.sh <设备> <操作>"
     echo "  设备: fan(风机) | light(补光灯) | dehumid(除湿器) | irrig(灌溉阀)"
     echo "  操作: on | off | status(默认)"

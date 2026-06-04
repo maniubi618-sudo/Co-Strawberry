@@ -10,14 +10,14 @@ import type {
 
 export const greenhouseInfo: GreenhouseInfo = {
   id: 'greenhouse-main',
-  name: '通用农业大棚 A1',
+  name: '智慧大棚 A1',
   builtAt: '2026-01-10',
   area: '3,200 m²',
   structure: '双层膜拱形温室 + 分区管理 + 边缘计算网关',
   rows: 3,
   gateway: 'Edge-GW-A1',
   network: 'WebSocket 预留 / MQTT 预留',
-  description: '通用农业大棚数字孪生前端骨架，当前使用模拟数据驱动。'
+  description: '智慧大棚数字孪生前端骨架，当前使用模拟数据驱动。'
 };
 
 export const currentEnvironment: EnvironmentSnapshot = {
@@ -275,28 +275,28 @@ export const liveDomainData: LiveDomainData = {
     {
       id: 'catalog-air',
       domain: 'environment',
-      category: '大棚环境数据',
+      category: '智慧大棚环境数据',
       item: '空气温度、空气湿度',
       output: '数值型：温度℃、相对湿度 % RH'
     },
     {
       id: 'catalog-smoke',
       domain: 'environment',
-      category: '大棚环境数据',
+      category: '智慧大棚环境数据',
       item: '烟雾 / 可燃气体浓度',
       output: '数值型：气体浓度模拟值、超标布尔状态'
     },
     {
       id: 'catalog-light',
       domain: 'environment',
-      category: '大棚环境数据',
+      category: '智慧大棚环境数据',
       item: '光照强度',
       output: '数值型：光照亮度 lx'
     },
     {
       id: 'catalog-soil',
       domain: 'environment',
-      category: '大棚环境数据',
+      category: '智慧大棚环境数据',
       item: '土壤湿度',
       output: '数值型：土壤含水率百分比 / 模拟电平值'
     },
@@ -346,7 +346,7 @@ export const liveDomainData: LiveDomainData = {
       id: 'catalog-video',
       domain: 'visionCrop',
       category: '视觉 & 作物数据',
-      item: '大棚实时视频流',
+      item: '智慧大棚实时视频流',
       output: '视频帧、实时画面、告警片段'
     },
     {
@@ -381,7 +381,7 @@ export const liveDomainData: LiveDomainData = {
       id: 'catalog-history',
       domain: 'business',
       category: '农业宏观业务数据',
-      item: '大棚历史生产数据',
+      item: '智慧大棚历史生产数据',
       output: '时序数据：日 / 周环境记录、生长时序曲线'
     }
   ],
@@ -419,41 +419,7 @@ export const liveDomainData: LiveDomainData = {
       status: 'warning'
     }
   ],
-  securityEvents: [
-    {
-      id: 'security-intrusion-1',
-      type: 'intrusion',
-      label: '人员 / 动物闯入',
-      location: '西侧通道',
-      status: 'normal',
-      confidence: 0.08,
-      coordinate: [18, 42],
-      occurredAt: '未触发',
-      snapshotLabel: '无异常画面'
-    },
-    {
-      id: 'security-loitering-1',
-      type: 'loitering',
-      label: '人员徘徊行为',
-      location: '北门外侧',
-      status: 'warning',
-      confidence: 0.72,
-      coordinate: [62, 24],
-      occurredAt: '2026-05-27 10:18',
-      snapshotLabel: '徘徊识别片段 #A-102'
-    },
-    {
-      id: 'security-smokefire-1',
-      type: 'smokeFire',
-      label: '烟火隐患',
-      location: '设备间',
-      status: 'normal',
-      confidence: 0.13,
-      coordinate: [38, 66],
-      occurredAt: '未触发',
-      snapshotLabel: '无烟火'
-    }
-  ],
+  securityEvents: [],
   videoStreams: [
     {
       id: 'video-main-1',
@@ -487,11 +453,11 @@ export const liveDomainData: LiveDomainData = {
     updatedAt: '2026-05-27 08:30'
   },
   marketPrices: [
-    { date: '05-23', product: '草莓', price: 18.2, trend: 'flat' },
-    { date: '05-24', product: '草莓', price: 18.6, trend: 'up' },
-    { date: '05-25', product: '草莓', price: 18.4, trend: 'down' },
-    { date: '05-26', product: '草莓', price: 19.1, trend: 'up' },
-    { date: '05-27', product: '草莓', price: 19.4, trend: 'up' }
+    { date: '05-23', product: '水稻', price: 2.82, trend: 'flat' },
+    { date: '05-24', product: '水稻', price: 2.86, trend: 'up' },
+    { date: '05-25', product: '水稻', price: 2.84, trend: 'down' },
+    { date: '05-26', product: '水稻', price: 2.91, trend: 'up' },
+    { date: '05-27', product: '水稻', price: 2.94, trend: 'up' }
   ],
   productionHistory: [
     { date: '05-21', avgTemperature: 24.1, avgHumidity: 70, yieldKg: 126, growthStage: '膨果期' },

@@ -20,7 +20,7 @@ export function GrowLightModel({ enabled, online, activityLevel }: DeviceVisualP
     if (!Array.isArray(material) && 'opacity' in material) {
       material.opacity = enabled && online ? 0.12 + activityLevel * 0.18 + Math.sin(clock.elapsedTime * 2.2) * 0.04 : 0;
     }
-    beamRef.current.scale.setScalar(enabled && online ? 1 + activityLevel * 0.35 : 1);
+    beamRef.current.scale.set(enabled && online ? 1 + activityLevel * 0.18 : 1, enabled && online ? 1 + activityLevel * 0.12 : 1, 1);
   });
 
   return (
@@ -53,8 +53,8 @@ export function GrowLightModel({ enabled, online, activityLevel }: DeviceVisualP
         <boxGeometry args={[0.18, 0.1, 0.14]} />
         <meshStandardMaterial color="#0f1b2c" roughness={0.65} metalness={0.08} />
       </mesh>
-      <mesh ref={beamRef} position={[0, -0.82, 0]} rotation-x={Math.PI} visible={online}>
-        <coneGeometry args={[0.78, 1.55, 28, 1, true]} />
+      <mesh ref={beamRef} position={[0, -0.82, 0]} visible={online}>
+        <boxGeometry args={[1.18, 1.55, 0.22]} />
         <meshBasicMaterial color="#f1d27a" transparent opacity={enabled ? 0.18 : 0} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
     </group>

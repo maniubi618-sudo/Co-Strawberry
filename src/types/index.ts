@@ -158,6 +158,9 @@ export type AlarmType =
   | '土壤湿度异常'
   | '光照异常'
   | '设备离线'
+  | '火焰告警'
+  | '烟雾告警'
+  | '人员异常'
   | '其他异常';
 
 export type Alarm = {
@@ -215,7 +218,7 @@ export type DeviceSoundStatus = {
   status: StatusLevel;
 };
 
-export type SecurityEventType = 'intrusion' | 'loitering' | 'smokeFire';
+export type SecurityEventType = 'intrusion' | 'loitering' | 'smokeFire' | 'flame' | 'smoke' | 'person';
 
 export type SecurityEvent = {
   id: string;

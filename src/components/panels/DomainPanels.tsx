@@ -39,6 +39,89 @@ const domainMeta: Record<DataDomainKey, { label: string; desc: string; tone: str
 
 type AnalysisMode = 'security' | 'crop';
 
+function analysisText(item: Record<string, unknown>, key: 'label' | 'value'): string {
+  return String(item[key] ?? '');
+}
+
+function isDetected(item: Record<string, unknown>, labelPart: string): boolean {
+  const label = analysisText(item, 'label');
+  const value = analysisText(item, 'value');
+  return label.includes(labelPart)
+    && /检测到|发现|存在|有/.test(value)
+    && !/未检测到|未发现|无|没有|0\s*(人|辆|个)?/.test(value);
+}
+
+function countByUnit(item: Record<string, unknown>, labelPart: string, unit: string): number {
+  if (!analysisText(item, 'label').includes(labelPart)) return 0;
+  const match = analysisText(item, 'value').match(new RegExp(`(\\d+)\\s*${unit}`));
+  return match ? Number(match[1]) : 0;
+}
+
+function buildSecurityEventsFromAnalysisResults(results: Record<string, unknown>[], now: string): SecurityEvent[] {
+  const personCount = Math.max(0, ...results.map((item) => countByUnit(item, '人员', '人')));
+  const vehicleCount = Math.max(0, ...results.map((item) => countByUnit(item, '车辆', '辆')));
+  const safetyViolation = results.some((item) => isDetected(item, '未戴安全帽') || isDetected(item, '未穿反光衣'));
+  const personDetected = personCount > 0 || results.some((item) => isDetected(item, '人员') || isDetected(item, '区域入侵'));
+  const vehicleDetected = vehicleCount > 0;
+  const flameDetected = results.some((item) => isDetected(item, '火焰') || isDetected(item, '明火'));
+  const smokeDetected = results.some((item) => isDetected(item, '烟雾') || isDetected(item, '浓烟'));
+
+  const eventSpecs: Array<Pick<SecurityEvent, 'type' | 'label' | 'status' | 'confidence' | 'snapshotLabel'>> = [];
+  if (safetyViolation) {
+    const missingHelmet = results.some((item) => isDetected(item, '未戴安全帽'));
+    const missingVest = results.some((item) => isDetected(item, '未穿反光衣'));
+    eventSpecs.push({
+      type: 'person',
+      label: missingHelmet && missingVest ? '安全规范违规' : missingHelmet ? '未戴安全帽' : '未穿反光衣',
+      status: 'warning',
+      confidence: 0.86,
+      snapshotLabel: '检测到安全规范违规'
+    });
+  }
+  if (personDetected || vehicleDetected) {
+    const target = personCount > 0 && vehicleCount > 0
+      ? `${personCount}人/${vehicleCount}辆`
+      : personCount > 0
+        ? `${personCount}人`
+        : vehicleCount > 0
+          ? `${vehicleCount}辆`
+          : '入侵目标';
+    eventSpecs.push({
+      type: 'person',
+      label: personCount > 0 ? '人员监测' : vehicleCount > 0 ? '车辆闯入' : '人员监测',
+      status: 'warning',
+      confidence: 0.88,
+      snapshotLabel: `检测到${target}`
+    });
+  }
+  if (flameDetected) {
+    eventSpecs.push({
+      type: 'flame',
+      label: '火焰检测',
+      status: 'critical',
+      confidence: 0.94,
+      snapshotLabel: '检测到火焰'
+    });
+  }
+  if (smokeDetected) {
+    eventSpecs.push({
+      type: 'smoke',
+      label: '烟雾监测',
+      status: 'critical',
+      confidence: 0.94,
+      snapshotLabel: '检测到烟雾'
+    });
+  }
+
+  return eventSpecs.map((event, index) => ({
+    id: `auto-sec-${Date.now()}-${index}`,
+    location: '手机摄像头',
+    coordinate: [50, 50],
+    occurredAt: now,
+    ...event
+  }));
+}
+
 export function DashboardDataOverview() {
   const domainData = useAppStore((state) => state.liveDomainData);
   const sensors = useAppStore((state) => state.liveSensors);
@@ -147,9 +230,15 @@ export function SecurityMonitorPanel() {
           摄像头安防告警
         </div>
         <div className="space-y-2">
-          {events.map((event) => (
-            <SecurityEventCard key={event.id} event={event} />
-          ))}
+          {events.length ? (
+            events.map((event) => (
+              <SecurityEventCard key={event.id} event={event} />
+            ))
+          ) : (
+            <div className="rounded-md border border-dashed border-skytech-400/20 bg-white/35 p-3 text-xs leading-5 text-[var(--text-color-muted)]">
+              等待实时安防告警...
+            </div>
+          )}
         </div>
       </section>
     </div>
@@ -161,7 +250,7 @@ function PhoneCameraWorkbench({ mode }: { mode: AnalysisMode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const detectTimerRef = useRef<number | null>(null);
-  const [localIp, setLocalIp] = useState(() => window.location.hostname || '127.0.0.1');
+  const [localIp, setLocalIp] = useState(() => '127.0.0.1');
   const [viewerState, setViewerState] = useState<'idle' | 'connecting' | 'open' | 'closed'>('idle');
   const [statusText, setStatusText] = useState('等待连接');
   const [detectCount, setDetectCount] = useState(0);
@@ -178,7 +267,7 @@ function PhoneCameraWorkbench({ mode }: { mode: AnalysisMode }) {
         const ip = result?.data?.ip;
         if (!stopped && typeof ip === 'string' && ip.trim()) setLocalIp(ip);
       } catch {
-        if (!stopped) setLocalIp(window.location.hostname || '127.0.0.1');
+        if (!stopped) setLocalIp('127.0.0.1');
       }
     };
     void detectLocalIp();
@@ -200,7 +289,7 @@ function PhoneCameraWorkbench({ mode }: { mode: AnalysisMode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, isCropMode]);
 
-  const viewerUrl = `wss://${localIp}:8443/api/v1/camera_infos/phone_camera/viewer`;
+  const viewerUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${localIp}:5175/api/v1/camera_infos/phone_camera/viewer`;
 
   function clearCanvas() {
     const canvas = canvasRef.current;
@@ -320,29 +409,21 @@ function PhoneCameraWorkbench({ mode }: { mode: AnalysisMode }) {
           body: JSON.stringify({ image: frameData, analysis_mode: '1' })
         }).then(r => r.json());
 
-        if (Array.isArray(res.results) && res.results.length) {
-          const now = new Date().toLocaleString('zh-CN', { hour12: false });
-          const hasPerson = res.results.some((r: Record<string, unknown>) => String(r.value ?? '').match(/(\d+)\s*人/));
-          const hasVehicle = res.results.some((r: Record<string, unknown>) => String(r.value ?? '').match(/(\d+)\s*辆/));
-          if (hasPerson || hasVehicle) {
-            applyRealtime({
-              mergeMode: 'patch',
-              domainData: { securityEvents: [{
-                id: `auto-sec-${Date.now()}`,
-                type: 'intrusion',
-                label: hasPerson ? '人员闯入' : '车辆闯入',
-                location: '手机摄像头',
-                status: 'warning',
-                confidence: 0.85,
-                coordinate: [50, 50],
-                occurredAt: now,
-                snapshotLabel: hasPerson ? '检测到人员' : '检测到车辆'
-              }]},
-              updatedAt: now
-            });
-            setDetectCount(c => c + 1);
-            setStatusText(`已连接，检测到异常（第${detectCount + 1}次）`);
-          }
+        const now = new Date().toLocaleString('zh-CN', { hour12: false });
+        const resultItems = Array.isArray(res.results)
+          ? res.results.filter((r: unknown): r is Record<string, unknown> => Boolean(r) && typeof r === 'object' && !Array.isArray(r))
+          : [];
+        const securityEvents = buildSecurityEventsFromAnalysisResults(resultItems, now);
+
+        applyRealtime({
+          mergeMode: 'patch',
+          domainData: { securityEvents },
+          updatedAt: now
+        });
+
+        if (securityEvents.length) {
+          setDetectCount(c => c + 1);
+          setStatusText(`已连接，检测到 ${securityEvents.length} 个安防异常（第${detectCount + 1}次）`);
         }
       }
     } catch {
@@ -435,7 +516,7 @@ export function BusinessDataPanel() {
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2">
         <MiniDataStat label="NDVI" value={domainData.ndvi.value} unit={domainData.ndvi.grade} />
-        <MiniDataStat label="草莓行情" value={latestPrice?.price.toFixed(1) ?? '--'} unit="元/kg" />
+        <MiniDataStat label="水稻行情" value={latestPrice?.price.toFixed(1) ?? '--'} unit="元/kg" />
         <MiniDataStat label="今日产量" value={latestProduction?.yieldKg ?? '--'} unit="kg" />
       </div>
       <section className="rounded-md border border-skytech-400/15 bg-field-900/60 p-3">

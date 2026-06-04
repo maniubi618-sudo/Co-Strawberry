@@ -20,8 +20,8 @@ function getRestUrl(): string {
 }
 
 function getRestInterval(): number {
-  const value = Number(import.meta.env.VITE_REALTIME_REST_INTERVAL ?? 6000);
-  return Number.isFinite(value) && value >= 1000 ? value : 6000;
+  const value = Number(import.meta.env.VITE_REALTIME_REST_INTERVAL ?? 2000);
+  return Number.isFinite(value) && value >= 1000 ? value : 2000;
 }
 
 function getSmartParkAlarmWsUrl(): string | null {
@@ -29,7 +29,8 @@ function getSmartParkAlarmWsUrl(): string | null {
   if (raw.toLowerCase() === 'off') return null;
   if (raw.length > 0) return raw;
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/api/v1/safety_analysis/ws`;
+  const host = window.location.hostname || '127.0.0.1';
+  return `${protocol}//${host}:5175/api/v1/safety_analysis/ws`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -38,6 +39,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** 尝试获取 Smart Park 后端的认证 token */
 async function fetchAuthToken(): Promise<string | null> {
+  // park-safety-frontend(5175) 使用 token 这个 key；优先复用同一会话，确保 WS 广播订阅一致。
+  const sharedToken = localStorage.getItem('token');
+  if (sharedToken) {
+    localStorage.setItem('park_safety_token', sharedToken);
+    return sharedToken;
+  }
+
   // 先检查 localStorage 是否已有 token
   const cached = localStorage.getItem('park_safety_token');
   if (cached) return cached;
@@ -63,6 +71,7 @@ async function fetchAuthToken(): Promise<string | null> {
       const token = data?.access_token || data?.data?.access_token;
       if (token) {
         localStorage.setItem('park_safety_token', token);
+        localStorage.setItem('token', token);
         // eslint-disable-next-line no-console
         console.log('[RealtimeEngine] ✅ 登录成功，token:', token.slice(0, 20) + '...');
         return token;
@@ -78,6 +87,7 @@ async function fetchAuthToken(): Promise<string | null> {
   // 回退：使用 bridge token（与 park-safety-frontend 一致）
   const bridgeToken = 'clawpro-local-bridge';
   localStorage.setItem('park_safety_token', bridgeToken);
+  localStorage.setItem('token', bridgeToken);
   // eslint-disable-next-line no-console
   console.log('[RealtimeEngine] 🔑 使用 bridge token:', bridgeToken);
   return bridgeToken;

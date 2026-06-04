@@ -2,7 +2,7 @@ import { Activity, ArrowLeftRight, CloudSun, Droplets, RadioTower, ShieldCheck, 
 import { useAppStore } from '../../store/useAppStore';
 
 const AGRICULTURE_DASHBOARD_URL = 'http://127.0.0.1:8001/system/index/';
-const PARK_SAFETY_DASHBOARD_URL = 'https://localhost:5175/dashboard?entry=clawpro';
+const PARK_SAFETY_DASHBOARD_URL = 'http://127.0.0.1:5175/dashboard?entry=clawpro';
 
 function transitionToDashboard(targetUrl: string) {
   document.body.classList.add('is-page-leaving');
@@ -24,7 +24,7 @@ export function TopBar() {
           <Sprout className="h-5 w-5 text-leaf-500" />
         </div>
         <div className="min-w-0">
-          <div className="small-label">Greenhouse Data Command</div>
+          <div className="small-label">智慧大棚 · 数据指挥中心</div>
           <h1 className="mt-1 truncate text-[18px] font-bold leading-tight tracking-normal text-[var(--text-color)] xl:text-[20px]">
             农智ClawPro-智慧大棚监测
           </h1>

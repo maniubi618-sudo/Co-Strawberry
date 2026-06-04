@@ -33,23 +33,160 @@ function unwrapResultData(value: unknown): unknown {
   return isRecord(value) && 'data' in value ? value.data : value;
 }
 
-function alarmStatus(status: number | undefined, alarmType: number | undefined): StatusLevel {
+function fieldValue(source: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const key of keys) {
+    if (key in source) return source[key];
+  }
+  return undefined;
+}
+
+function alarmNumber(alarm: Record<string, unknown>, snakeKey: string, camelKey: string): number | undefined {
+  return toNumber(fieldValue(alarm, snakeKey, camelKey));
+}
+
+function alarmText(alarm: Record<string, unknown>, snakeKey: string, camelKey: string): string {
+  return toText(fieldValue(alarm, snakeKey, camelKey));
+}
+
+function alarmTextAny(alarm: Record<string, unknown>, ...keys: string[]): string {
+  return keys.map((key) => toText(fieldValue(alarm, key))).filter(Boolean).join(' ');
+}
+
+function extractAlarmRows(value: unknown): Record<string, unknown>[] {
+  const data = unwrapResultData(value);
+  if (Array.isArray(data)) return data.filter(isRecord);
+  if (!isRecord(data)) return [];
+
+  const rows = fieldValue(data, 'rows', 'list', 'items', 'records');
+  return Array.isArray(rows) ? rows.filter(isRecord) : [];
+}
+
+function looksLikeAlarmRecord(value: Record<string, unknown>): boolean {
+  return [
+    'alarm_type',
+    'alarmType',
+    'alarm_id',
+    'alarmId',
+    'alarm_name',
+    'alarmName',
+    'alarm_label',
+    'alarmLabel',
+    'event_type',
+    'eventType',
+    'detect_type',
+    'detectType',
+    'detection_type',
+    'detectionType',
+    'class_name',
+    'className',
+    'snapshot_url',
+    'snapshotUrl'
+  ].some((key) => key in value);
+}
+
+function extractAlarmMessageRecords(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) return value.filter(isRecord);
+  if (!isRecord(value)) return [];
+  if (looksLikeAlarmRecord(value)) return [value];
+
+  const nestedRows = extractAlarmRows(value);
+  if (nestedRows.length) return nestedRows;
+
+  const nested = fieldValue(value, 'data', 'payload', 'alarm', 'event', 'record');
+  if (Array.isArray(nested)) return nested.filter(isRecord);
+  if (isRecord(nested)) return extractAlarmMessageRecords(nested);
+  return [];
+}
+
+function securityAlarmText(alarm: Record<string, unknown>): string {
+  return alarmTextAny(
+    alarm,
+    'alarm_name',
+    'alarmName',
+    'alarm_label',
+    'alarmLabel',
+    'alarm_type_name',
+    'alarmTypeName',
+    'event_type',
+    'eventType',
+    'detect_type',
+    'detectType',
+    'detection_type',
+    'detectionType',
+    'class_name',
+    'className',
+    'class',
+    'label',
+    'message',
+    'description',
+    'snapshot_url',
+    'snapshotUrl'
+  ).toLowerCase();
+}
+
+function textHasAny(value: string, keywords: string[]): boolean {
+  return keywords.some((keyword) => value.includes(keyword.toLowerCase()));
+}
+
+function hasNegativeDetectionNear(value: string, keywords: string[]): boolean {
+  return keywords.some((keyword) => {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(未检测到|未发现|没有|无)\\s*${escaped}|${escaped}\\s*(检测)?\\s*(未检测到|未发现|没有|无)`).test(value);
+  });
+}
+
+function hasPositiveDetectionNear(value: string, keywords: string[]): boolean {
+  return keywords.some((keyword) => {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(检测到|发现|存在|有)\\s*${escaped}|${escaped}\\s*(检测)?\\s*(检测到|发现|存在|有)`).test(value);
+  });
+}
+
+function hasDetectedSecurityType(value: string, keywords: string[], options: { requirePositive?: boolean } = {}): boolean {
+  if (!textHasAny(value, keywords)) return false;
+  if (hasPositiveDetectionNear(value, keywords)) return true;
+  if (hasNegativeDetectionNear(value, keywords)) return false;
+  if (options.requirePositive) return false;
+  return true;
+}
+
+function securityEventTypesFromAlarm(alarm: Record<string, unknown>): SecurityEvent['type'][] {
+  const alarmType = alarmNumber(alarm, 'alarm_type', 'alarmType');
+  const text = securityAlarmText(alarm);
+  const types: SecurityEvent['type'][] = [];
+
+  if (hasDetectedSecurityType(text, ['烟雾', '浓烟', 'smoke', 'smog'], { requirePositive: true })) types.push('smoke');
+  if (hasDetectedSecurityType(text, ['火焰', '明火', '火情', 'fire', 'flame'], { requirePositive: true })) types.push('flame');
+  if (hasDetectedSecurityType(text, ['人员', '行人', '人体', '人形', '未戴安全帽', '未穿反光衣', '闯入', '入侵', 'person', 'people', 'human', 'pedestrian', 'intrusion'])) {
+    types.push('person');
+  }
+
+  if (!types.length) {
+    if (alarmType === 0 || alarmType === 1) return ['person'];
+    return [];
+  }
+
+  return Array.from(new Set(types));
+}
+
+function securityEventLabel(type: SecurityEvent['type']): string {
+  if (type === 'flame') return '火焰检测';
+  if (type === 'smoke') return '烟雾监测';
+  if (type === 'person') return '人员监测';
+  if (type === 'loitering') return '人员徘徊行为';
+  if (type === 'smokeFire') return '火焰/烟雾';
+  return '区域入侵';
+}
+
+function securityEventStatus(type: SecurityEvent['type'], status: number | undefined, alarmType: number | undefined): StatusLevel {
   if (status === 1 || status === 3) return 'normal';
-  return alarmType === 2 ? 'critical' : 'warning';
+  return type === 'flame' || type === 'smoke' || type === 'smokeFire' || alarmType === 2 ? 'critical' : 'warning';
 }
 
-function alarmLabel(alarmType: number | undefined): string {
-  if (alarmType === 0) return '安全规范违规';
-  if (alarmType === 1) return '区域入侵';
-  if (alarmType === 2) return '火焰/烟雾';
-  if (alarmType === 3) return '作物病害';
-  return '视觉异常';
-}
-
-function alarmEventType(alarmType: number | undefined): SecurityEvent['type'] {
-  if (alarmType === 2) return 'smokeFire';
-  if (alarmType === 3) return 'intrusion';
-  return 'intrusion';
+function securityEventConfidence(type: SecurityEvent['type']): number {
+  if (type === 'flame' || type === 'smoke' || type === 'smokeFire') return 0.94;
+  if (type === 'person') return 0.9;
+  return 0.88;
 }
 
 function buildVideoStreams(cameraStatus: unknown): VideoStream[] | undefined {
@@ -67,7 +204,7 @@ function buildVideoStreams(cameraStatus: unknown): VideoStream[] | undefined {
     const height = toNumber(meta.height);
     const uid = toText(phone.uid) || toText(meta.uid) || `phone-${index + 1}`;
     const facing = toText(meta.facing);
-    const location = isRecord(meta.location) ? '手机定位已同步' : '通用大棚视觉通道';
+    const location = isRecord(meta.location) ? '手机定位已同步' : '智慧大棚视觉通道';
 
     return {
       id: `smart-park-phone-camera-${uid}`,
@@ -83,34 +220,39 @@ function buildVideoStreams(cameraStatus: unknown): VideoStream[] | undefined {
 }
 
 function buildSecurityEvents(recentAlarms: unknown): SecurityEvent[] | undefined {
-  const data = unwrapResultData(recentAlarms);
-  if (!isRecord(data)) return undefined;
-  const alarms = Array.isArray(data.rows) ? data.rows.filter(isRecord) : [];
+  const alarms = extractAlarmRows(recentAlarms);
   // 排除作物病害(alarm_type=3)，只保留安防告警
-  const securityAlarms = alarms.filter(a => toNumber(a.alarm_type) !== 3);
+  const securityAlarms = alarms.filter(a => alarmNumber(a, 'alarm_type', 'alarmType') !== 3);
   if (!securityAlarms.length) return undefined;
 
-  return securityAlarms.slice(0, 5).map((alarm, index) => buildSecurityEventFromAlarm(alarm, index));
+  return securityAlarms.flatMap((alarm, index) => buildSecurityEventsFromAlarm(alarm, index)).slice(0, 8);
 }
 
-function buildSecurityEventFromAlarm(alarm: Record<string, unknown>, index = 0): SecurityEvent {
-  const alarmType = toNumber(alarm.alarm_type);
-  const status = toNumber(alarm.alarm_status);
-  const cameraName = toText(alarm.camera_name) || `摄像头 ${toNumber(alarm.camera_id) ?? 0}`;
-  const parkArea = toText(alarm.park_area) || '通用大棚';
-  const snapshot = toText(alarm.snapshot_url);
+function buildSecurityEventsFromAlarm(alarm: Record<string, unknown>, index = 0): SecurityEvent[] {
+  const alarmType = alarmNumber(alarm, 'alarm_type', 'alarmType');
+  const status = alarmNumber(alarm, 'alarm_status', 'alarmStatus');
+  const cameraId = alarmNumber(alarm, 'camera_id', 'cameraId');
+  const cameraName = alarmText(alarm, 'camera_name', 'cameraName') || `摄像头 ${cameraId ?? 0}`;
+  const parkArea = alarmText(alarm, 'park_area', 'parkArea') || '智慧大棚';
+  const snapshot = alarmText(alarm, 'snapshot_url', 'snapshotUrl');
+  const alarmId = alarmNumber(alarm, 'alarm_id', 'alarmId') ?? `${alarmType ?? 'unknown'}-${Date.now()}`;
+  const detail = securityAlarmText(alarm);
 
-  return {
-    id: `smart-park-alarm-${toNumber(alarm.alarm_id) ?? `${alarmType ?? 'unknown'}-${Date.now()}`}`,
-    type: alarmEventType(alarmType),
-    label: alarmLabel(alarmType),
+  return securityEventTypesFromAlarm(alarm).map((type, typeIndex) => ({
+    id: `smart-park-alarm-${alarmId}-${type}`,
+    type,
+    label: securityEventLabel(type),
     location: `${parkArea} / ${cameraName}`,
-    status: alarmStatus(status, alarmType),
-    confidence: alarmType === 2 ? 0.94 : 0.88,
-    coordinate: [28 + index * 12, 34 + index * 8],
-    occurredAt: toText(alarm.alarm_time) || '视觉告警时间待同步',
-    snapshotLabel: snapshot ? `截图 ${snapshot.split('/').pop()}` : '摄像头自动告警'
-  };
+    status: securityEventStatus(type, status, alarmType),
+    confidence: securityEventConfidence(type),
+    coordinate: [28 + index * 12 + typeIndex * 3, 34 + index * 8 + typeIndex * 3],
+    occurredAt: alarmText(alarm, 'alarm_time', 'alarmTime') || '视觉告警时间待同步',
+    snapshotLabel: snapshot
+      ? `${securityEventLabel(type)}截图 ${snapshot.split('/').pop()}`
+      : detail
+        ? `${securityEventLabel(type)}：${detail.slice(0, 36)}`
+        : `${securityEventLabel(type)}自动告警`
+  }));
 }
 
 function cropDiseaseConfidenceToSeverity(conf: number): CropDiseaseSeverity {
@@ -229,14 +371,12 @@ function cropDiseaseAdvice(diseaseType: string): string {
 }
 
 function buildCropDiseases(recentAlarms: unknown, maxAgeMinutes: number, minAlarmTimestamp = 0): CropDiseaseRecord[] | undefined {
-  const data = unwrapResultData(recentAlarms);
-  if (!isRecord(data)) return undefined;
-  const alarms = Array.isArray(data.rows) ? data.rows.filter(isRecord) : [];
+  const alarms = extractAlarmRows(recentAlarms);
   const minTimestamp = Math.max(minAlarmTimestamp, Date.now() - maxAgeMinutes * 60 * 1000);
   // 只取作物病害(alarm_type=3)
   const diseaseAlarms = alarms.filter((alarm) => {
-    if (toNumber(alarm.alarm_type) !== 3) return false;
-    const alarmTimestamp = parseAlarmTime(toText(alarm.alarm_time));
+    if (alarmNumber(alarm, 'alarm_type', 'alarmType') !== 3) return false;
+    const alarmTimestamp = parseAlarmTime(alarmText(alarm, 'alarm_time', 'alarmTime'));
     return alarmTimestamp === undefined || alarmTimestamp >= minTimestamp;
   });
   if (!diseaseAlarms.length) return undefined;
@@ -253,20 +393,20 @@ function buildCropDiseases(recentAlarms: unknown, maxAgeMinutes: number, minAlar
 }
 
 function buildCropDiseaseFromAlarm(alarm: Record<string, unknown>, index = 0): CropDiseaseRecord {
-  const parkArea = toText(alarm.park_area) || '通用大棚';
-  const snapshot = toText(alarm.snapshot_url);
+  const parkArea = alarmText(alarm, 'park_area', 'parkArea') || '智慧大棚';
+  const snapshot = alarmText(alarm, 'snapshot_url', 'snapshotUrl');
   const diseaseName = snapshot ? parseDiseaseName(snapshot) : '作物病害';
   const confidence = snapshot ? parseDiseaseConfidence(snapshot) : 0.88;
   const severity = cropDiseaseConfidenceToSeverity(confidence);
 
   return {
-    id: `crop-disease-${toNumber(alarm.alarm_id) ?? `${Date.now()}-${index}`}`,
+    id: `crop-disease-${alarmNumber(alarm, 'alarm_id', 'alarmId') ?? `${Date.now()}-${index}`}`,
     crop: snapshot ? parseCropName(snapshot, diseaseName) : '作物',
     zoneId: parkArea,
     diseaseType: diseaseName,
     severity,
     confidence,
-    detectedAt: toText(alarm.alarm_time) || '检测时间待同步',
+    detectedAt: alarmText(alarm, 'alarm_time', 'alarmTime') || '检测时间待同步',
     advice: cropDiseaseAdvice(diseaseName)
   };
 }
@@ -292,24 +432,22 @@ export function adaptSmartParkPayload(rawPayload: unknown, options: SmartParkAda
 }
 
 export function adaptSmartParkAlarmMessage(rawPayload: unknown): DashboardRealtimePayload {
-  if (!isRecord(rawPayload)) return {};
-  const alarmType = toNumber(rawPayload.alarm_type);
+  const alarmRecords = extractAlarmMessageRecords(rawPayload);
+  if (!alarmRecords.length) return {};
 
-  if (alarmType === 3) {
-    return {
-      mergeMode: 'patch',
-      domainData: {
-        cropDiseases: [buildCropDiseaseFromAlarm(rawPayload)]
-      },
-      updatedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false })
-    };
-  }
+  const cropDiseases = alarmRecords
+    .filter((alarm) => alarmNumber(alarm, 'alarm_type', 'alarmType') === 3)
+    .map((alarm, index) => buildCropDiseaseFromAlarm(alarm, index));
+  const securityEvents = alarmRecords
+    .filter((alarm) => alarmNumber(alarm, 'alarm_type', 'alarmType') !== 3)
+    .flatMap((alarm, index) => buildSecurityEventsFromAlarm(alarm, index));
+  const domainData: Partial<LiveDomainData> = {};
+  if (cropDiseases.length) domainData.cropDiseases = cropDiseases;
+  if (securityEvents.length) domainData.securityEvents = securityEvents;
 
   return {
     mergeMode: 'patch',
-    domainData: {
-      securityEvents: [buildSecurityEventFromAlarm(rawPayload)]
-    },
+    domainData,
     updatedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false })
   };
 }

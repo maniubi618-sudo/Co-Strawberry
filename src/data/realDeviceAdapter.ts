@@ -10,6 +10,11 @@ type RealDevicePayload = {
   gas?: unknown;
   shengYin?: unknown;
   turang?: unknown;
+  fan?: unknown;
+  fanMode?: unknown;
+  fanBoardOK?: unknown;
+  light?: unknown;
+  pump?: unknown;
   alarm?: unknown;
   wifi?: unknown;
 };
@@ -56,6 +61,21 @@ function toWifiOnline(value: unknown): boolean | undefined {
     if (['offline', 'error', 'false', '0', 'disconnected'].includes(normalized)) return false;
   }
   return undefined;
+}
+
+function toDeviceEnabled(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['on', 'open', 'running', 'true', '1', 'enabled'].includes(normalized)) return true;
+    if (['off', 'close', 'closed', 'stop', 'stopped', 'false', '0', 'disabled'].includes(normalized)) return false;
+  }
+  return undefined;
+}
+
+function toDeviceMode(value: unknown): ControlDevice['mode'] | undefined {
+  return value === 'auto' || value === 'manual' ? value : undefined;
 }
 
 function toSoilHumidity(rawValue: unknown, date: Date): number | undefined {
@@ -113,6 +133,8 @@ function buildSensorPatches(payload: RealDevicePayload, now: string, soilHumidit
     }
 
     const value = sensor.type === 'soilHumidity' ? soilHumidity : rawValue;
+    if (value === undefined) return [];
+
     return [
       {
         ...sensor,
@@ -124,13 +146,57 @@ function buildSensorPatches(payload: RealDevicePayload, now: string, soilHumidit
   });
 }
 
-function buildDevicePatches(online: boolean | undefined): ControlDevice[] | undefined {
-  if (online === undefined) return undefined;
-  return controlDevices.map((device) => ({
-    ...device,
-    online,
-    status: online ? device.status : 'offline'
-  }));
+function buildDevicePatches(payload: RealDevicePayload, online: boolean | undefined): ControlDevice[] | undefined {
+  const fanEnabled = toDeviceEnabled(payload.fan);
+  const fanMode = toDeviceMode(payload.fanMode);
+  const fanBoardOnline = toWifiOnline(payload.fanBoardOK);
+  const lightEnabled = toDeviceEnabled(payload.light);
+  const pumpEnabled = toDeviceEnabled(payload.pump);
+  const manualMode: ControlDevice['mode'] = 'manual';
+
+  const patches = controlDevices.flatMap((device) => {
+    if (device.id === 'device-fan-1' && (fanEnabled !== undefined || fanMode !== undefined || fanBoardOnline !== undefined)) {
+      const isOnline = fanEnabled !== undefined || fanMode !== undefined
+        ? true
+        : fanBoardOnline ?? online ?? device.online;
+      return [{
+        ...device,
+        enabled: fanEnabled ?? device.enabled,
+        mode: fanMode ?? device.mode,
+        online: isOnline,
+        status: isOnline ? device.status : 'offline'
+      }];
+    }
+
+    if (device.id === 'device-growlight-1' && lightEnabled !== undefined) {
+      return [{
+        ...device,
+        enabled: lightEnabled,
+        mode: manualMode,
+        online: true,
+        status: device.status
+      }];
+    }
+
+    if (device.id === 'device-irrigation-1' && pumpEnabled !== undefined) {
+      return [{
+        ...device,
+        enabled: pumpEnabled,
+        mode: manualMode,
+        online: true,
+        status: device.status
+      }];
+    }
+
+    if (online === undefined) return [];
+    return [{
+      ...device,
+      online,
+      status: online ? device.status : 'offline'
+    }];
+  });
+
+  return patches.length ? patches : undefined;
 }
 
 export function adaptRealDevicePayload(rawPayload: unknown, date = new Date()): DashboardRealtimePayload {
@@ -192,7 +258,7 @@ export function adaptRealDevicePayload(rawPayload: unknown, date = new Date()): 
   return {
     environment: Object.keys(environment).length ? environment : undefined,
     sensors: buildSensorPatches(payload, now, soilHumidity),
-    devices: buildDevicePatches(wifiOnline),
+    devices: buildDevicePatches(payload, wifiOnline),
     domainData: Object.keys(domainData).length ? domainData : undefined,
     deviceAlert,
     updatedAt

@@ -20,8 +20,8 @@ export function FanModel({ enabled, online, activityLevel, gear }: DeviceVisualP
   });
 
   useFrame((_, delta) => {
-    if (!bladeRef.current || !online) return;
-    bladeRef.current.rotation.z += delta * (enabled ? 14 + activityLevel * 26 : 1.4);
+    if (!bladeRef.current || !enabled || !online) return;
+    bladeRef.current.rotation.z += delta * (14 + activityLevel * 26);
   });
 
   return (

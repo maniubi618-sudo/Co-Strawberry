@@ -29,7 +29,7 @@ export function ModulePanel() {
           <div className="small-label">Current Workbench Module</div>
           <h2 className="mt-1 text-base font-black text-[var(--text-color)]">{titleMap[activeModule]}</h2>
         </div>
-        <span className="tech-chip shrink-0">通用大棚</span>
+        <span className="tech-chip shrink-0">智慧大棚</span>
       </div>
       <div className="space-y-3">
         {activeModule === 'dashboard' ? <DashboardModule /> : null}
